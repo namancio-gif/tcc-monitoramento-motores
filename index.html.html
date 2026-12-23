@@ -1,0 +1,956 @@
+<!DOCTYPE html>
+<html lang="pt-BR" class="dark">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>MotorGuard IoT — Sistema de Monitoramento Preditivo e Diagnóstico Assistido de Motores Elétricos</title>
+  <!-- Tailwind CSS via CDN -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  <!-- Chart.js via CDN -->
+  <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
+  <!-- Fontes Inter e JetBrains Mono -->
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@400;500;600&display=swap" rel="stylesheet">
+  <!-- Ícones Lucide via CDN -->
+  <script src="https://unpkg.com/lucide@latest"></script>
+  <script>
+    tailwind.config = {
+      darkMode: 'class',
+      theme: {
+        extend: {
+          fontFamily: {
+            sans: ['Inter', 'sans-serif'],
+            mono: ['JetBrains Mono', 'monospace'],
+          },
+          colors: {
+            industrial: {
+              bg: '#080e1a',
+              card: '#0f172a',
+              surface: '#162036',
+              border: '#1e2f4f',
+              cyan: '#06b6d4',
+            }
+          }
+        }
+      }
+    }
+  </script>
+  <style>
+    body {
+      background-color: #080e1a;
+      color: #f1f5f9;
+      -webkit-tap-highlight-color: transparent;
+    }
+    ::-webkit-scrollbar { width: 6px; height: 6px; }
+    ::-webkit-scrollbar-track { background: #080e1a; }
+    ::-webkit-scrollbar-thumb { background: #1e2f4f; border-radius: 999px; }
+    .glass-bar {
+      background: rgba(15, 23, 42, 0.92);
+      backdrop-filter: blur(12px);
+    }
+  </style>
+</head>
+<body class="min-h-screen flex flex-col md:flex-row">
+
+  <!-- Barra Lateral (Desktop) -->
+  <aside class="hidden md:flex md:flex-col md:w-72 bg-industrial-card border-r border-industrial-border p-5 shrink-0 sticky top-0 h-screen">
+    <div class="flex items-center gap-3 px-1 pb-6 border-b border-industrial-border">
+      <div class="w-11 h-11 rounded-xl bg-cyan-500/15 border border-cyan-500/30 flex items-center justify-center text-cyan-400 shrink-0">
+        <i data-lucide="activity" class="w-6 h-6"></i>
+      </div>
+      <div class="min-w-0">
+        <h1 class="font-extrabold text-lg tracking-tight text-white leading-none">MotorGuard IoT</h1>
+        <p class="text-[11px] text-cyan-400 font-medium mt-1 truncate">TCC • Diagnóstico Preditivo</p>
+      </div>
+    </div>
+
+    <nav class="space-y-1.5 py-6 flex-1">
+      <button onclick="switchTab('dashboard')" data-nav="dashboard" class="nav-btn w-full flex items-center gap-3 px-3.5 py-3 rounded-xl text-sm font-semibold transition-all bg-cyan-500/15 text-cyan-400 border border-cyan-500/30">
+        <i data-lucide="layout-dashboard" class="w-4 h-4 shrink-0"></i>
+        <span>Dashboard do Setor</span>
+      </button>
+      <button onclick="switchTab('diagnostico')" data-nav="diagnostico" class="nav-btn w-full flex items-center gap-3 px-3.5 py-3 rounded-xl text-sm font-semibold transition-all text-slate-400 hover:text-white hover:bg-slate-800/60 border border-transparent">
+        <i data-lucide="clipboard-check" class="w-4 h-4 shrink-0"></i>
+        <span>Diagnóstico Assistido</span>
+        <span id="badge-nav-critico" class="ml-auto hidden w-2.5 h-2.5 rounded-full bg-red-500 animate-pulse"></span>
+      </button>
+      <button onclick="switchTab('engenharia')" data-nav="engenharia" class="nav-btn w-full flex items-center gap-3 px-3.5 py-3 rounded-xl text-sm font-semibold transition-all text-slate-400 hover:text-white hover:bg-slate-800/60 border border-transparent">
+        <i data-lucide="line-chart" class="w-4 h-4 shrink-0"></i>
+        <span>Engenharia & Espectro FFT</span>
+      </button>
+      <button onclick="switchTab('sobre')" data-nav="sobre" class="nav-btn w-full flex items-center gap-3 px-3.5 py-3 rounded-xl text-sm font-semibold transition-all text-slate-400 hover:text-white hover:bg-slate-800/60 border border-transparent">
+        <i data-lucide="cpu" class="w-4 h-4 shrink-0"></i>
+        <span>Sobre o Projeto & Arquitetura</span>
+      </button>
+    </nav>
+
+    <div class="p-3.5 rounded-xl bg-industrial-bg border border-industrial-border space-y-1.5">
+      <div class="flex items-center gap-2">
+        <span class="w-2 h-2 rounded-full bg-emerald-400 animate-pulse"></span>
+        <span class="text-xs font-semibold text-emerald-400">3 Nós ESP32-S3 Online</span>
+      </div>
+      <p class="text-[11px] text-slate-400 font-mono">MQTT: broker.motorguard.local</p>
+      <p class="text-[11px] text-slate-500">Taxa FFT: 1600 Hz (SPI)</p>
+    </div>
+  </aside>
+
+  <!-- Conteúdo Principal -->
+  <div class="flex-1 flex flex-col min-w-0 pb-24 md:pb-10">
+    <!-- Cabeçalho Superior -->
+    <header class="sticky top-0 z-20 glass-bar border-b border-industrial-border px-4 md:px-8 py-3.5 flex items-center justify-between gap-3">
+      <div class="flex items-center gap-3 min-w-0">
+        <div class="md:hidden w-9 h-9 rounded-xl bg-cyan-500/15 border border-cyan-500/30 flex items-center justify-center text-cyan-400 shrink-0">
+          <i data-lucide="activity" class="w-5 h-5"></i>
+        </div>
+        <div class="min-w-0">
+          <h2 id="page-title" class="text-base md:text-xl font-bold text-white leading-tight truncate">Dashboard do Setor</h2>
+          <p id="header-active-motor" class="text-xs text-cyan-400 truncate">Ativo em foco: Motor Bomba 02 (Estação A)</p>
+        </div>
+      </div>
+
+      <div class="flex items-center gap-2.5 shrink-0">
+        <span class="hidden sm:inline-flex items-center gap-2 px-3 py-1.5 rounded-full bg-slate-900 border border-industrial-border text-xs text-slate-300">
+          <span class="w-2 h-2 rounded-full bg-emerald-400"></span>
+          Simulação Interativa Ativa
+        </span>
+        <div id="header-status-pill" class="px-3 py-1.5 rounded-full text-xs font-bold bg-emerald-500/15 text-emerald-400 border border-emerald-500/30">
+          NORMAL
+        </div>
+      </div>
+    </header>
+
+    <!-- Notificação Toast -->
+    <div id="toast" class="fixed top-20 right-4 z-50 hidden max-w-sm rounded-xl bg-slate-800 border border-cyan-500/40 text-white px-4 py-3 shadow-2xl flex items-center gap-3">
+      <i data-lucide="check-circle-2" class="w-5 h-5 text-emerald-400 shrink-0"></i>
+      <span id="toast-msg" class="text-sm font-medium">Ação realizada.</span>
+    </div>
+
+    <main class="p-4 md:p-8 max-w-6xl w-full mx-auto space-y-6">
+
+      <!-- Barra Global de Seleção Rápida de Motor (Abas 2 e 3) -->
+      <div id="global-motor-bar" class="hidden rounded-2xl bg-industrial-card border border-industrial-border p-3 flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+        <span class="text-xs font-semibold text-slate-400 px-1">Selecione o motor para análise individual:</span>
+        <div id="global-motor-pills" class="flex flex-wrap gap-2"></div>
+      </div>
+
+      <!-- =====================================
+           SEÇÃO 1: DASHBOARD DO SETOR
+           ===================================== -->
+      <section id="tab-dashboard" class="space-y-6">
+        <!-- Cards de Resumo do Setor (Total, Normais, Alertas, Críticos) -->
+        <div class="grid grid-cols-2 lg:grid-cols-4 gap-3 md:gap-4">
+          <div class="rounded-2xl bg-industrial-card border border-cyan-500/25 p-4 flex items-center justify-between">
+            <div>
+              <p class="text-xs text-slate-400 font-medium">Total de Motores</p>
+              <p id="count-total" class="text-3xl font-extrabold text-cyan-400 mt-1">3</p>
+            </div>
+            <div class="w-11 h-11 rounded-xl bg-cyan-500/15 text-cyan-400 flex items-center justify-center">
+              <i data-lucide="layers" class="w-6 h-6"></i>
+            </div>
+          </div>
+
+          <div class="rounded-2xl bg-industrial-card border border-emerald-500/25 p-4 flex items-center justify-between">
+            <div>
+              <p class="text-xs text-slate-400 font-medium">Normais</p>
+              <p id="count-normal" class="text-3xl font-extrabold text-emerald-400 mt-1">3</p>
+            </div>
+            <div class="w-11 h-11 rounded-xl bg-emerald-500/15 text-emerald-400 flex items-center justify-center">
+              <i data-lucide="shield-check" class="w-6 h-6"></i>
+            </div>
+          </div>
+
+          <div class="rounded-2xl bg-industrial-card border border-amber-500/25 p-4 flex items-center justify-between">
+            <div>
+              <p class="text-xs text-slate-400 font-medium">Alertas</p>
+              <p id="count-alerta" class="text-3xl font-extrabold text-amber-400 mt-1">0</p>
+            </div>
+            <div class="w-11 h-11 rounded-xl bg-amber-500/15 text-amber-400 flex items-center justify-center">
+              <i data-lucide="alert-triangle" class="w-6 h-6"></i>
+            </div>
+          </div>
+
+          <div class="rounded-2xl bg-industrial-card border border-red-500/25 p-4 flex items-center justify-between">
+            <div>
+              <p class="text-xs text-slate-400 font-medium">Críticos</p>
+              <p id="count-critico" class="text-3xl font-extrabold text-red-400 mt-1">0</p>
+            </div>
+            <div class="w-11 h-11 rounded-xl bg-red-500/15 text-red-400 flex items-center justify-center">
+              <i data-lucide="alert-octagon" class="w-6 h-6"></i>
+            </div>
+          </div>
+        </div>
+
+        <!-- Cabeçalho da Lista de Motores -->
+        <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-2 pt-2">
+          <div>
+            <h3 class="text-lg font-bold text-white">Ativos Monitorados em Tempo Real</h3>
+            <p class="text-xs text-slate-400">Clique em qualquer motor para abrir o Diagnóstico Assistido e simular falhas independentes.</p>
+          </div>
+          <span class="text-xs font-mono text-cyan-400 bg-cyan-500/10 border border-cyan-500/25 px-3 py-1 rounded-full self-start sm:self-center">
+            ESP32-S3 • 3 Canais Independentes
+          </span>
+        </div>
+
+        <!-- Grid dos 3 Motores Independentes -->
+        <div id="motors-grid" class="grid grid-cols-1 lg:grid-cols-3 gap-5"></div>
+      </section>
+
+      <!-- =====================================
+           SEÇÃO 2: DIAGNÓSTICO ASSISTIDO
+           ===================================== -->
+      <section id="tab-diagnostico" class="hidden space-y-6">
+        <!-- Simulador de 5 Cenários -->
+        <div class="rounded-2xl bg-industrial-card border border-cyan-500/30 p-4 md:p-5">
+          <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-2 mb-3">
+            <div class="flex items-center gap-2">
+              <i data-lucide="sliders" class="w-4 h-4 text-cyan-400"></i>
+              <h3 class="text-sm font-bold text-white uppercase tracking-wider">
+                Simular Cenário — <span id="sim-motor-name" class="text-cyan-400">Motor Bomba 02</span>
+              </h3>
+            </div>
+            <span class="text-[11px] text-slate-400">Estado salvo de forma independente por motor</span>
+          </div>
+          <div class="flex flex-wrap gap-2">
+            <button onclick="applyScenarioToSelected('normal')" data-scenario="normal" class="scenario-btn px-3 py-2 rounded-xl text-xs font-semibold transition-all border">Operação Normal</button>
+            <button onclick="applyScenarioToSelected('falta_fase')" data-scenario="falta_fase" class="scenario-btn px-3 py-2 rounded-xl text-xs font-semibold transition-all border">Falta de Fase S</button>
+            <button onclick="applyScenarioToSelected('sobrecarga')" data-scenario="sobrecarga" class="scenario-btn px-3 py-2 rounded-xl text-xs font-semibold transition-all border">Sobrecarga Mecânica</button>
+            <button onclick="applyScenarioToSelected('desbalanceamento')" data-scenario="desbalanceamento" class="scenario-btn px-3 py-2 rounded-xl text-xs font-semibold transition-all border">Desbalanceamento / Vibração</button>
+            <button onclick="applyScenarioToSelected('superaquecimento')" data-scenario="superaquecimento" class="scenario-btn px-3 py-2 rounded-xl text-xs font-semibold transition-all border">Superaquecimento</button>
+          </div>
+        </div>
+
+        <!-- Banner do Relatório Técnico -->
+        <div id="diag-banner" class="rounded-2xl border p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+          <div class="flex items-start gap-3">
+            <div id="diag-icon-wrap" class="w-11 h-11 rounded-xl flex items-center justify-center shrink-0">
+              <i data-lucide="check-circle" class="w-6 h-6"></i>
+            </div>
+            <div>
+              <div class="flex items-center gap-2 flex-wrap">
+                <span id="diag-severity-badge" class="px-2.5 py-0.5 rounded-full text-[11px] font-bold">NORMAL</span>
+                <span id="diag-motor-meta" class="text-xs text-slate-300">Motor Bomba 02 • Estação A</span>
+              </div>
+              <h3 id="diag-summary" class="text-base md:text-lg font-bold text-white mt-1.5"></h3>
+            </div>
+          </div>
+          <div class="sm:text-right shrink-0">
+            <p class="text-[11px] text-slate-400">Confiança do Diagnóstico</p>
+            <p id="diag-confidence" class="text-2xl font-extrabold font-mono">98%</p>
+          </div>
+        </div>
+
+        <!-- Evidências Numéricas -->
+        <div>
+          <h4 class="text-xs font-bold text-slate-400 uppercase tracking-wider mb-3">Evidências Numéricas Coletadas no Evento</h4>
+          <div class="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-3">
+            <div class="rounded-xl bg-industrial-card border border-industrial-border p-3.5">
+              <p class="text-[11px] text-slate-400">Corrente Fase R</p>
+              <p id="ev-ir" class="text-lg font-bold text-white font-mono mt-1">0.0 A</p>
+            </div>
+            <div class="rounded-xl bg-industrial-card border border-industrial-border p-3.5">
+              <p class="text-[11px] text-slate-400">Corrente Fase S</p>
+              <p id="ev-is" class="text-lg font-bold text-white font-mono mt-1">0.0 A</p>
+            </div>
+            <div class="rounded-xl bg-industrial-card border border-industrial-border p-3.5">
+              <p class="text-[11px] text-slate-400">Corrente Fase T</p>
+              <p id="ev-it" class="text-lg font-bold text-white font-mono mt-1">0.0 A</p>
+            </div>
+            <div class="rounded-xl bg-industrial-card border border-industrial-border p-3.5">
+              <p class="text-[11px] text-slate-400">Tensão Rede</p>
+              <p id="ev-v" class="text-lg font-bold text-cyan-400 font-mono mt-1">220 V</p>
+            </div>
+            <div class="rounded-xl bg-industrial-card border border-industrial-border p-3.5">
+              <p class="text-[11px] text-slate-400">Temperatura</p>
+              <p id="ev-temp" class="text-lg font-bold text-white font-mono mt-1">0.0 °C</p>
+            </div>
+            <div class="rounded-xl bg-industrial-card border border-industrial-border p-3.5">
+              <p class="text-[11px] text-slate-400">Vibração RMS</p>
+              <p id="ev-vib" class="text-lg font-bold text-white font-mono mt-1">0.0 mm/s</p>
+            </div>
+          </div>
+        </div>
+
+        <!-- Checklist Guiado + Baixa de OS -->
+        <div class="rounded-2xl bg-industrial-card border border-industrial-border p-5 space-y-4">
+          <div>
+            <h4 class="text-sm font-bold text-white flex items-center gap-2">
+              <i data-lucide="compass" class="w-4 h-4 text-cyan-400"></i>
+              Checklist Interativo — Onde o técnico deve ir primeiro
+            </h4>
+            <p id="diag-cause" class="text-xs text-slate-400 mt-1.5 leading-relaxed"></p>
+          </div>
+
+          <div id="checklist-container" class="space-y-2.5"></div>
+
+          <div class="pt-4 border-t border-industrial-border space-y-3">
+            <h5 class="text-xs font-bold text-slate-300 uppercase tracking-wider">Dar Baixa na Ordem de Serviço (OS)</h5>
+            <div class="grid grid-cols-1 md:grid-cols-2 gap-3">
+              <input id="os-note-input" type="text" placeholder="Observação do técnico (ex.: Fusível substituído e borne reapertado)" class="w-full bg-slate-900 border border-industrial-border rounded-xl px-3.5 py-2.5 text-sm text-white placeholder-slate-500 focus:outline-none focus:border-cyan-500" />
+              <button onclick="closeServiceOrder()" class="w-full md:w-auto px-5 py-2.5 rounded-xl bg-cyan-500 hover:bg-cyan-400 text-slate-950 font-bold text-sm transition-all flex items-center justify-center gap-2">
+                <i data-lucide="check-check" class="w-4 h-4"></i>
+                Dar Baixa na OS e Restaurar para Normal
+              </button>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- =====================================
+           SEÇÃO 3: ENGENHARIA & ESPECTRO FFT
+           ===================================== -->
+      <section id="tab-engenharia" class="hidden space-y-6">
+        <div class="grid grid-cols-1 lg:grid-cols-2 gap-6">
+          <div class="rounded-2xl bg-industrial-card border border-industrial-border p-5">
+            <div class="flex items-center justify-between mb-4">
+              <div>
+                <h3 class="text-sm font-bold text-white">Corrente RMS nas 3 Fases (R / S / T)</h3>
+                <p id="chart-nominal-label" class="text-xs text-slate-400">Comparação com nominal</p>
+              </div>
+              <span class="text-[11px] font-mono px-2.5 py-1 rounded-lg bg-slate-900 text-cyan-400 border border-industrial-border">3x SCT-013</span>
+            </div>
+            <div class="h-64">
+              <canvas id="currentChart"></canvas>
+            </div>
+          </div>
+
+          <div class="rounded-2xl bg-industrial-card border border-industrial-border p-5">
+            <div class="flex items-center justify-between mb-4">
+              <div>
+                <h3 class="text-sm font-bold text-white">Espectro de Vibração (FFT)</h3>
+                <p class="text-xs text-slate-400">Destaque no pico fundamental 1X (~30 Hz para 4 polos)</p>
+              </div>
+              <span class="text-[11px] font-mono px-2.5 py-1 rounded-lg bg-slate-900 text-cyan-400 border border-industrial-border">ADXL345 SPI</span>
+            </div>
+            <div class="h-64">
+              <canvas id="fftChart"></canvas>
+            </div>
+          </div>
+        </div>
+
+        <!-- Payload JSON ao Vivo -->
+        <div class="rounded-2xl bg-industrial-card border border-industrial-border overflow-hidden">
+          <div class="px-5 py-3 bg-slate-900/90 border-b border-industrial-border flex items-center justify-between flex-wrap gap-2">
+            <div class="flex items-center gap-2">
+              <i data-lucide="braces" class="w-4 h-4 text-cyan-400"></i>
+              <h3 class="text-xs font-bold text-white uppercase tracking-wider">Payload JSON em Tempo Real (ESP32-S3 → Aplicativo)</h3>
+            </div>
+            <span id="json-motor-tag" class="text-[11px] text-emerald-400 font-mono">● BOMBA_02</span>
+          </div>
+          <pre id="json-viewer" class="p-5 text-xs md:text-sm font-mono text-cyan-300 overflow-x-auto leading-relaxed bg-[#060b14]"></pre>
+        </div>
+      </section>
+
+      <!-- =====================================
+           SEÇÃO 4: SOBRE O PROJETO & ARQUITETURA
+           ===================================== -->
+      <section id="tab-sobre" class="hidden space-y-6">
+        <!-- Resumo Técnico do TCC -->
+        <div class="rounded-2xl bg-industrial-card border border-industrial-border p-5 md:p-6 space-y-4">
+          <div class="flex items-center gap-3">
+            <div class="w-10 h-10 rounded-xl bg-cyan-500/15 border border-cyan-500/30 text-cyan-400 flex items-center justify-center shrink-0">
+              <i data-lucide="cpu" class="w-5 h-5"></i>
+            </div>
+            <div>
+              <h3 class="text-base md:text-lg font-bold text-white">Arquitetura de Hardware do TCC</h3>
+              <p class="text-xs text-slate-400">Monitoramento Preditivo e Diagnóstico Assistido (Guided Troubleshooting)</p>
+            </div>
+          </div>
+          <p class="text-sm text-slate-300 leading-relaxed">
+            O dispositivo embarcado cruza sinais elétricos, mecânicos e térmicos em tempo real para identificar falhas com alta confiança e entregar ao técnico um relatório objetivo com a causa provável e o roteiro de inspeção. A caixa principal fica protegida no painel elétrico (trilho DIN), enquanto os sensores de vibração e temperatura são fixados na parte externa da carcaça do motor.
+          </p>
+          <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3 pt-2">
+            <div class="p-4 rounded-xl bg-slate-900/70 border border-industrial-border">
+              <p class="text-xs font-bold text-cyan-400 font-mono">ESP32-S3 DevKitC-1</p>
+              <p class="text-xs text-slate-400 mt-1">Processamento dual-core (240 MHz), cálculo RMS, FFT embarcada e conectividade Wi-Fi/BLE.</p>
+            </div>
+            <div class="p-4 rounded-xl bg-slate-900/70 border border-industrial-border">
+              <p class="text-xs font-bold text-cyan-400 font-mono">3x SCT-013-030</p>
+              <p class="text-xs text-slate-400 mt-1">Sensores de corrente AC não invasivos nas fases R, S e T com circuito de offset de 1,65 V.</p>
+            </div>
+            <div class="p-4 rounded-xl bg-slate-900/70 border border-industrial-border">
+              <p class="text-xs font-bold text-cyan-400 font-mono">ZMPT101B</p>
+              <p class="text-xs text-slate-400 mt-1">Leitura de tensão AC com isolamento galvânico, alimentado em 3,3 V para proteger o ADC1.</p>
+            </div>
+            <div class="p-4 rounded-xl bg-slate-900/70 border border-industrial-border">
+              <p class="text-xs font-bold text-cyan-400 font-mono">ADXL345 (SPI)</p>
+              <p class="text-xs text-slate-400 mt-1">Acelerômetro MEMS de 3 eixos até 3200 Hz via SPI para detecção de vibração e pico 1X.</p>
+            </div>
+            <div class="p-4 rounded-xl bg-slate-900/70 border border-industrial-border">
+              <p class="text-xs font-bold text-cyan-400 font-mono">DS18B20 (1-Wire)</p>
+              <p class="text-xs text-slate-400 mt-1">Sonda digital de temperatura fixada na carcaça (±0,5 °C) com pull-up de 4,7 kΩ.</p>
+            </div>
+            <div class="p-4 rounded-xl bg-slate-900/70 border border-industrial-border">
+              <p class="text-xs font-bold text-emerald-400 font-mono">Custo Estimado</p>
+              <p class="text-xs text-slate-400 mt-1">R$ 280 a R$ 485 por nó completo (eletrônica, sensores e gabinete IP54).</p>
+            </div>
+          </div>
+        </div>
+
+        <!-- Tabela de Histórico de Manutenções Registradas -->
+        <div class="rounded-2xl bg-industrial-card border border-industrial-border overflow-hidden">
+          <div class="px-5 py-4 border-b border-industrial-border flex items-center justify-between">
+            <h3 class="text-sm font-bold text-white flex items-center gap-2">
+              <i data-lucide="history" class="w-4 h-4 text-cyan-400"></i>
+              Histórico de Manutenções Registradas (OS)
+            </h3>
+            <span id="history-count" class="text-xs font-semibold px-3 py-1 rounded-full bg-slate-800 text-cyan-400 border border-industrial-border">3 registros</span>
+          </div>
+          <div class="overflow-x-auto">
+            <table class="w-full text-left border-collapse text-sm">
+              <thead>
+                <tr class="bg-slate-900/80 text-slate-400 text-xs uppercase tracking-wider border-b border-industrial-border">
+                  <th class="px-5 py-3">Data / Hora</th>
+                  <th class="px-5 py-3">Motor</th>
+                  <th class="px-5 py-3">Ocorrência</th>
+                  <th class="px-5 py-3">Ação / Baixa</th>
+                  <th class="px-5 py-3 text-right">Status</th>
+                </tr>
+              </thead>
+              <tbody id="history-tbody" class="divide-y divide-industrial-border/70"></tbody>
+            </table>
+          </div>
+        </div>
+      </section>
+
+    </main>
+
+    <!-- Rodapé -->
+    <footer class="mt-auto px-4 md:px-8 py-4 border-t border-industrial-border/60 text-center text-xs text-slate-500">
+      MotorGuard IoT — Sistema de Monitoramento Preditivo e Diagnóstico Assistido de Motores Elétricos • Protótipo de TCC
+    </footer>
+  </div>
+
+  <!-- Navegação Inferior (Mobile) -->
+  <nav class="md:hidden fixed bottom-0 left-0 right-0 z-30 glass-bar border-t border-industrial-border px-1 py-2 flex justify-around items-center">
+    <button onclick="switchTab('dashboard')" data-nav="dashboard" class="nav-btn-mob flex flex-col items-center gap-1 px-2.5 py-1 rounded-xl text-cyan-400">
+      <i data-lucide="layout-dashboard" class="w-5 h-5"></i>
+      <span class="text-[10px] font-semibold">Dashboard</span>
+    </button>
+    <button onclick="switchTab('diagnostico')" data-nav="diagnostico" class="nav-btn-mob flex flex-col items-center gap-1 px-2.5 py-1 rounded-xl text-slate-400">
+      <i data-lucide="clipboard-check" class="w-5 h-5"></i>
+      <span class="text-[10px] font-semibold">Diagnóstico</span>
+    </button>
+    <button onclick="switchTab('engenharia')" data-nav="engenharia" class="nav-btn-mob flex flex-col items-center gap-1 px-2.5 py-1 rounded-xl text-slate-400">
+      <i data-lucide="line-chart" class="w-5 h-5"></i>
+      <span class="text-[10px] font-semibold">FFT / JSON</span>
+    </button>
+    <button onclick="switchTab('sobre')" data-nav="sobre" class="nav-btn-mob flex flex-col items-center gap-1 px-2.5 py-1 rounded-xl text-slate-400">
+      <i data-lucide="cpu" class="w-5 h-5"></i>
+      <span class="text-[10px] font-semibold">Projeto</span>
+    </button>
+  </nav>
+
+  <script>
+    // Dados independentes dos 3 motores
+    const motors = {
+      bomba_02: {
+        id: 'bomba_02',
+        code: 'BOMBA_02',
+        name: 'Motor Bomba 02',
+        sector: 'Estação A',
+        nominalCurrent: 8.0,
+        nominalVoltage: 220,
+        baseTemp: 42.5,
+        scenario: 'normal'
+      },
+      exaustor_01: {
+        id: 'exaustor_01',
+        code: 'EXAUSTOR_01',
+        name: 'Motor Exaustor 01',
+        sector: 'Ventilação B',
+        nominalCurrent: 5.2,
+        nominalVoltage: 220,
+        baseTemp: 40.0,
+        scenario: 'normal'
+      },
+      compressor_03: {
+        id: 'compressor_03',
+        code: 'COMPRESSOR_03',
+        name: 'Compressor 03',
+        sector: 'Utilidades C',
+        nominalCurrent: 12.5,
+        nominalVoltage: 380,
+        baseTemp: 48.0,
+        scenario: 'normal'
+      }
+    };
+
+    let selectedMotorId = 'bomba_02';
+    let currentTab = 'dashboard';
+
+    // Histórico inicial de manutenções
+    let historyData = [
+      {
+        datetime: '21/12/2026 • 14:32',
+        motor: 'Motor Exaustor 01',
+        fault: 'ALERTA — Vibração elevada no mancal',
+        action: 'Lubrificação realizada e alinhamento conferido.'
+      },
+      {
+        datetime: '18/12/2026 • 09:15',
+        motor: 'Motor Bomba 02',
+        fault: 'CRÍTICO — Falta de Fase S',
+        action: 'Fusível substituído no painel e borne reapertado.'
+      },
+      {
+        datetime: '10/12/2026 • 16:40',
+        motor: 'Compressor 03',
+        fault: 'ALERTA — Superaquecimento',
+        action: 'Limpeza das aletas e desobstrução da grade traseira.'
+      }
+    ];
+
+    const colorStyles = {
+      emerald: { bg: 'bg-emerald-500/15', text: 'text-emerald-400', border: 'border-emerald-500/30', bar: 'bg-emerald-500', solid: 'bg-emerald-500 text-slate-950', dot: 'bg-emerald-500', hex: '#10b981' },
+      amber:   { bg: 'bg-amber-500/15',   text: 'text-amber-400',   border: 'border-amber-500/30',   bar: 'bg-amber-500',   solid: 'bg-amber-500 text-slate-950',   dot: 'bg-amber-500',   hex: '#f59e0b' },
+      red:     { bg: 'bg-red-500/15',     text: 'text-red-400',     border: 'border-red-500/30',     bar: 'bg-red-500',     solid: 'bg-red-500 text-white',         dot: 'bg-red-500',     hex: '#ef4444' }
+    };
+
+    function getScenarioDetails(motor, scenarioKey) {
+      const nom = motor.nominalCurrent;
+      const vNom = motor.nominalVoltage;
+      const tBase = motor.baseTemp;
+
+      const map = {
+        normal: {
+          key: 'normal',
+          label: 'NORMAL',
+          color: 'emerald',
+          health: motor.id === 'bomba_02' ? 96 : (motor.id === 'exaustor_01' ? 94 : 92),
+          confidence: '98%',
+          summary: `Operação Normal — Sem anomalias detectadas | ${motor.name}`,
+          cause: 'Todos os sinais elétricos, térmicos e de vibração estão dentro dos parâmetros nominais de operação.',
+          ir: +(nom * 0.96).toFixed(1),
+          is: +(nom * 0.95).toFixed(1),
+          it: +(nom * 0.97).toFixed(1),
+          v: +(vNom + 0.4).toFixed(1),
+          temp: +tBase.toFixed(1),
+          vib: 1.2,
+          fft: [0.2, 0.3, 0.4, 1.1, 0.5, 0.3, 0.4, 0.2, 0.2, 0.1, 0.1],
+          checklist: [
+            'Manter rotina normal de inspeção preventiva.',
+            'Acompanhar tendência semanal do Health Index.'
+          ],
+          jsonFault: 'NENHUMA',
+          jsonPhase: null,
+          jsonRec: 'Operação normal. Nenhuma intervenção necessária.'
+        },
+        falta_fase: {
+          key: 'falta_fase',
+          label: 'CRÍTICO',
+          color: 'red',
+          health: 34,
+          confidence: '96%',
+          summary: `CRÍTICO — Possível Falta de Fase S | ${motor.name}`,
+          cause: 'Corrente próxima de zero na Fase S com elevação nas Fases R e T. Indica fusível queimado, disjuntor desarmado ou mau contato no contator.',
+          ir: +(nom * 1.48).toFixed(1),
+          is: 0.1,
+          it: +(nom * 1.52).toFixed(1),
+          v: +(vNom - 1.6).toFixed(1),
+          temp: +(tBase + 16.5).toFixed(1),
+          vib: 2.3,
+          fft: [0.4, 0.6, 0.8, 1.8, 0.9, 0.7, 1.4, 0.5, 0.4, 0.3, 0.2],
+          checklist: [
+            'Conferir disjuntor e fusíveis da Fase S no painel de comando.',
+            'Inspecionar contatos do contator de partida quanto a oxidação/desgaste.',
+            'Verificar aperto dos bornes na caixa de ligação do motor.'
+          ],
+          jsonFault: 'FALTA_DE_FASE',
+          jsonPhase: 'S',
+          jsonRec: 'Verificar fusível/disjuntor da fase S, contatos do contator e bornes do motor.'
+        },
+        sobrecarga: {
+          key: 'sobrecarga',
+          label: 'ALERTA',
+          color: 'amber',
+          health: 62,
+          confidence: '91%',
+          summary: `ALERTA — Sobrecarga Mecânica Detectada | ${motor.name}`,
+          cause: 'Corrente RMS acima de 125% da nominal nas 3 fases simultaneamente com aquecimento progressivo. Provável excesso de carga ou travamento.',
+          ir: +(nom * 1.32).toFixed(1),
+          is: +(nom * 1.35).toFixed(1),
+          it: +(nom * 1.30).toFixed(1),
+          v: +(vNom - 1.2).toFixed(1),
+          temp: +(tBase + 26.2).toFixed(1),
+          vib: 2.1,
+          fft: [0.3, 0.4, 0.5, 1.7, 0.7, 0.5, 0.9, 0.4, 0.3, 0.2, 0.2],
+          checklist: [
+            'Verificar se há obstrução ou travamento mecânico na carga acionada.',
+            'Inspecionar correia, polia ou acoplamento quanto a excesso de tensão.',
+            'Conferir ajuste do relé térmico no painel.'
+          ],
+          jsonFault: 'SOBRECARGA_MECANICA',
+          jsonPhase: 'TODAS',
+          jsonRec: 'Inspecionar carga acoplada, travamento mecânico e ajuste do relé térmico.'
+        },
+        desbalanceamento: {
+          key: 'desbalanceamento',
+          label: 'ALERTA',
+          color: 'amber',
+          health: 68,
+          confidence: '94%',
+          summary: `ALERTA — Desbalanceamento / Vibração (Pico 1X) | ${motor.name}`,
+          cause: 'Aumento acentuado no espectro FFT na frequência de rotação 1X (~30 Hz para 4 polos). Indica desbalanceamento do rotor/polia ou folga na base.',
+          ir: +(nom * 1.01).toFixed(1),
+          is: +(nom * 1.02).toFixed(1),
+          it: +(nom * 0.99).toFixed(1),
+          v: +(vNom + 0.5).toFixed(1),
+          temp: +(tBase + 5.2).toFixed(1),
+          vib: 5.8,
+          fft: [0.5, 0.9, 1.4, 7.6, 1.5, 0.8, 2.2, 0.6, 0.4, 0.3, 0.2],
+          checklist: [
+            'Conferir aperto dos parafusos de fixação da base do motor.',
+            'Inspecionar acoplamento, polia ou pás quanto a acúmulo de sujeira.',
+            'Programar alinhamento de eixo e balanceamento dinâmico.'
+          ],
+          jsonFault: 'DESBALANCEAMENTO_1X',
+          jsonPhase: null,
+          jsonRec: 'Verificar aperto da base, alinhamento do eixo e balanceamento do rotor.'
+        },
+        superaquecimento: {
+          key: 'superaquecimento',
+          label: 'CRÍTICO',
+          color: 'red',
+          health: 48,
+          confidence: '93%',
+          summary: `CRÍTICO — Superaquecimento Térmico | ${motor.name}`,
+          cause: 'Temperatura da carcaça acima do limite seguro com corrente elétrica normal. Forte indício de obstrução na ventilação.',
+          ir: +(nom * 0.98).toFixed(1),
+          is: +(nom * 0.99).toFixed(1),
+          it: +(nom * 0.97).toFixed(1),
+          v: +(vNom + 0.2).toFixed(1),
+          temp: +(tBase + 42.1).toFixed(1),
+          vib: 1.5,
+          fft: [0.2, 0.3, 0.4, 1.2, 0.5, 0.3, 0.5, 0.2, 0.2, 0.1, 0.1],
+          checklist: [
+            'Desligar o motor e limpar poeira acumulada nas aletas de refrigeração.',
+            'Desobstruir a grade traseira de entrada de ar.',
+            'Inspecionar integridade da ventoinha traseira acoplada ao eixo.'
+          ],
+          jsonFault: 'SUPERAQUECIMENTO_TERMICO',
+          jsonPhase: null,
+          jsonRec: 'Limpar aletas, desobstruir grade traseira e checar ventoinha de resfriamento.'
+        }
+      };
+
+      return map[scenarioKey];
+    }
+
+    let currentChart, fftChart;
+
+    function initCharts() {
+      currentChart = new Chart(document.getElementById('currentChart').getContext('2d'), {
+        type: 'bar',
+        data: {
+          labels: ['Fase R', 'Fase S', 'Fase T', 'Nominal (Ref)'],
+          datasets: [{
+            label: 'Corrente RMS (A)',
+            data: [7.7, 7.6, 7.8, 8.0],
+            backgroundColor: ['#06b6d4', '#06b6d4', '#06b6d4', 'rgba(148,163,184,0.35)'],
+            borderRadius: 8
+          }]
+        },
+        options: {
+          responsive: true,
+          maintainAspectRatio: false,
+          plugins: { legend: { display: false } },
+          scales: {
+            y: { beginAtZero: true, grid: { color: '#1e2f4f' }, ticks: { color: '#94a3b8' } },
+            x: { grid: { display: false }, ticks: { color: '#e2e8f0', font: { weight: '600' } } }
+          }
+        }
+      });
+
+      fftChart = new Chart(document.getElementById('fftChart').getContext('2d'), {
+        type: 'line',
+        data: {
+          labels: ['0', '10', '20', '30 Hz (1X)', '40', '50', '60 Hz (2X)', '70', '80', '90', '100'],
+          datasets: [{
+            label: 'Amplitude (mm/s)',
+            data: [0.2, 0.3, 0.4, 1.1, 0.5, 0.3, 0.4, 0.2, 0.2, 0.1, 0.1],
+            borderColor: '#10b981',
+            backgroundColor: 'rgba(16,185,129,0.15)',
+            fill: true,
+            tension: 0.35,
+            pointRadius: 4,
+            pointBackgroundColor: '#10b981'
+          }]
+        },
+        options: {
+          responsive: true,
+          maintainAspectRatio: false,
+          plugins: { legend: { display: false } },
+          scales: {
+            y: { beginAtZero: true, max: 9, grid: { color: '#1e2f4f' }, ticks: { color: '#94a3b8' } },
+            x: { grid: { color: 'rgba(30,47,79,0.4)' }, ticks: { color: '#94a3b8', font: { size: 11 } } }
+          }
+        }
+      });
+    }
+
+    function selectMotor(motorId, goDiag = false) {
+      selectedMotorId = motorId;
+      renderAll();
+      if (goDiag) {
+        switchTab('diagnostico');
+      } else {
+        showToast(`Motor selecionado: ${motors[motorId].name}`);
+      }
+    }
+
+    function applyScenarioToSelected(scenarioKey) {
+      const m = motors[selectedMotorId];
+      m.scenario = scenarioKey;
+      renderAll();
+      const d = getScenarioDetails(m, scenarioKey);
+      showToast(`${m.name}: ${d.label}`);
+    }
+
+    function closeServiceOrder() {
+      const m = motors[selectedMotorId];
+      const d = getScenarioDetails(m, m.scenario);
+      const note = document.getElementById('os-note-input').value.trim();
+
+      const now = new Date();
+      const pad = n => String(n).padStart(2, '0');
+      const dt = `${pad(now.getDate())}/${pad(now.getMonth() + 1)}/${now.getFullYear()} • ${pad(now.getHours())}:${pad(now.getMinutes())}`;
+
+      historyData.unshift({
+        datetime: dt,
+        motor: m.name,
+        fault: d.summary.split('|')[0].trim(),
+        action: note || 'Inspeção concluída, falha corrigida e motor restaurado para Normal.'
+      });
+
+      m.scenario = 'normal';
+      document.getElementById('os-note-input').value = '';
+      renderHistory();
+      renderAll();
+      showToast(`Baixa de OS registrada! ${m.name} restaurado para Normal.`);
+    }
+
+    function renderHistory() {
+      document.getElementById('history-count').textContent = `${historyData.length} registros`;
+      document.getElementById('history-tbody').innerHTML = historyData.map(item => `
+        <tr class="hover:bg-slate-800/40 transition-colors">
+          <td class="px-5 py-3.5 text-xs font-mono text-cyan-400 whitespace-nowrap">${item.datetime}</td>
+          <td class="px-5 py-3.5 font-semibold text-white whitespace-nowrap">${item.motor}</td>
+          <td class="px-5 py-3.5 text-slate-200">${item.fault}</td>
+          <td class="px-5 py-3.5 text-slate-400">${item.action}</td>
+          <td class="px-5 py-3.5 text-right">
+            <span class="px-2.5 py-1 rounded-full text-[11px] font-semibold bg-emerald-500/15 text-emerald-400 border border-emerald-500/30">Concluído</span>
+          </td>
+        </tr>
+      `).join('');
+    }
+
+    function renderAll() {
+      const mList = Object.values(motors);
+      let cNormal = 0, cAlerta = 0, cCritico = 0;
+      mList.forEach(m => {
+        if (m.scenario === 'normal') cNormal++;
+        else if (m.scenario === 'sobrecarga' || m.scenario === 'desbalanceamento') cAlerta++;
+        else cCritico++;
+      });
+      document.getElementById('count-total').textContent = mList.length;
+      document.getElementById('count-normal').textContent = cNormal;
+      document.getElementById('count-alerta').textContent = cAlerta;
+      document.getElementById('count-critico').textContent = cCritico;
+      document.getElementById('badge-nav-critico').classList.toggle('hidden', cCritico === 0);
+
+      const active = motors[selectedMotorId];
+      const ad = getScenarioDetails(active, active.scenario);
+      const cs = colorStyles[ad.color];
+
+      // Header
+      document.getElementById('header-active-motor').textContent = `Ativo em foco: ${active.name} (${active.sector} • ${active.nominalVoltage}V)`;
+      const hPill = document.getElementById('header-status-pill');
+      hPill.className = `px-3 py-1.5 rounded-full text-xs font-bold border ${cs.bg} ${cs.text} ${cs.border}`;
+      hPill.textContent = ad.label;
+
+      // Barra global de seleção
+      document.getElementById('global-motor-pills').innerHTML = mList.map(m => {
+        const d = getScenarioDetails(m, m.scenario);
+        const s = colorStyles[d.color];
+        const isSel = m.id === selectedMotorId;
+        return `
+          <button onclick="selectMotor('${m.id}')" class="px-3 py-1.5 rounded-xl text-xs font-semibold border transition-all flex items-center gap-2 ${isSel ? 'bg-cyan-500/20 text-white border-cyan-400' : 'bg-slate-900/70 text-slate-400 border-industrial-border hover:text-white'}">
+            <span class="w-2 h-2 rounded-full ${s.dot}"></span>
+            <span>${m.name}</span>
+          </button>
+        `;
+      }).join('');
+
+      // Cards do Dashboard
+      document.getElementById('motors-grid').innerHTML = mList.map(m => {
+        const d = getScenarioDetails(m, m.scenario);
+        const st = colorStyles[d.color];
+        const isSel = m.id === selectedMotorId;
+        const iAvg = ((d.ir + d.is + d.it) / 3).toFixed(1);
+        return `
+          <div onclick="selectMotor('${m.id}')" class="cursor-pointer rounded-2xl bg-industrial-card p-5 flex flex-col gap-4 transition-all border-2 ${isSel ? 'border-cyan-400 ring-2 ring-cyan-500/20' : 'border-industrial-border hover:border-slate-600'}">
+            <div class="flex items-start justify-between gap-2">
+              <div>
+                <p class="text-xs font-medium ${isSel ? 'text-cyan-400' : 'text-slate-400'}">${m.sector} • ${m.nominalCurrent.toFixed(1)} A • ${m.nominalVoltage}V</p>
+                <h3 class="text-lg font-bold text-white mt-0.5">${m.name}</h3>
+              </div>
+              <span class="px-2.5 py-1 rounded-full text-[11px] font-bold border ${st.bg} ${st.text} ${st.border}">${d.label}</span>
+            </div>
+
+            <div>
+              <div class="flex justify-between text-xs mb-1.5">
+                <span class="text-slate-400 font-medium">Health Index</span>
+                <span class="font-bold ${st.text}">${d.health}%</span>
+              </div>
+              <div class="w-full h-2.5 bg-slate-900 rounded-full overflow-hidden">
+                <div class="h-full rounded-full transition-all duration-500 ${st.bar}" style="width: ${d.health}%"></div>
+              </div>
+            </div>
+
+            <div class="grid grid-cols-3 gap-2 text-center bg-slate-900/70 p-3 rounded-xl border border-industrial-border/70">
+              <div>
+                <p class="text-[10px] text-slate-400">Corrente RMS</p>
+                <p class="text-sm font-bold text-white font-mono">${iAvg} A</p>
+              </div>
+              <div>
+                <p class="text-[10px] text-slate-400">Temperatura</p>
+                <p class="text-sm font-bold ${d.color === 'emerald' ? 'text-white' : st.text} font-mono">${d.temp.toFixed(1)} °C</p>
+              </div>
+              <div>
+                <p class="text-[10px] text-slate-400">Vibração</p>
+                <p class="text-sm font-bold ${d.vib > 3 ? st.text : 'text-white'} font-mono">${d.vib.toFixed(1)} mm/s</p>
+              </div>
+            </div>
+
+            <button onclick="event.stopPropagation(); selectMotor('${m.id}', true);" class="w-full py-2.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-xs font-semibold text-white transition-all flex items-center justify-center gap-2 border border-slate-700">
+              <span>Abrir Diagnóstico Assistido</span>
+              <i data-lucide="arrow-right" class="w-4 h-4"></i>
+            </button>
+          </div>
+        `;
+      }).join('');
+
+      // Seção Diagnóstico
+      document.getElementById('sim-motor-name').textContent = active.name;
+      document.querySelectorAll('.scenario-btn').forEach(btn => {
+        const k = btn.getAttribute('data-scenario');
+        btn.className = k === active.scenario
+          ? `scenario-btn px-3 py-2 rounded-xl text-xs font-semibold transition-all border ${cs.bg} ${cs.text} ${cs.border}`
+          : 'scenario-btn px-3 py-2 rounded-xl text-xs font-semibold transition-all border bg-slate-900/70 text-slate-300 border-industrial-border hover:border-slate-500';
+      });
+
+      document.getElementById('diag-banner').className = `rounded-2xl border p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4 ${cs.bg} ${cs.border}`;
+      document.getElementById('diag-icon-wrap').className = `w-11 h-11 rounded-xl flex items-center justify-center shrink-0 ${cs.bg} ${cs.text}`;
+      document.getElementById('diag-severity-badge').className = `px-2.5 py-0.5 rounded-full text-[11px] font-bold ${cs.solid}`;
+      document.getElementById('diag-severity-badge').textContent = ad.label;
+      document.getElementById('diag-motor-meta').textContent = `${active.name} • ${active.sector} • ${active.nominalVoltage}V`;
+      document.getElementById('diag-summary').textContent = ad.summary;
+      document.getElementById('diag-confidence').className = `text-2xl font-extrabold font-mono ${cs.text}`;
+      document.getElementById('diag-confidence').textContent = ad.confidence;
+      document.getElementById('diag-cause').textContent = `Causa provável: ${ad.cause}`;
+
+      document.getElementById('ev-ir').textContent = `${ad.ir.toFixed(1)} A`;
+      document.getElementById('ev-is').textContent = `${ad.is.toFixed(1)} A`;
+      document.getElementById('ev-it').textContent = `${ad.it.toFixed(1)} A`;
+      document.getElementById('ev-v').textContent = `${ad.v.toFixed(1)} V`;
+      document.getElementById('ev-temp').textContent = `${ad.temp.toFixed(1)} °C`;
+      document.getElementById('ev-vib').textContent = `${ad.vib.toFixed(1)} mm/s`;
+
+      document.getElementById('checklist-container').innerHTML = ad.checklist.map((item, i) => `
+        <label class="flex items-start gap-3 p-3.5 rounded-xl bg-slate-900/70 border border-industrial-border cursor-pointer hover:border-cyan-500/40 transition-all">
+          <input type="checkbox" class="mt-0.5 w-4 h-4 accent-cyan-500 rounded" />
+          <span class="text-sm text-slate-200">${i + 1}. ${item}</span>
+        </label>
+      `).join('');
+
+      // Gráficos & JSON
+      document.getElementById('chart-nominal-label').textContent = `Comparação com nominal (${active.nominalCurrent.toFixed(1)} A)`;
+      document.getElementById('json-motor-tag').textContent = `● ${active.code}`;
+
+      currentChart.data.datasets[0].data = [ad.ir, ad.is, ad.it, active.nominalCurrent];
+      const hiLimit = active.nominalCurrent * 1.2;
+      currentChart.data.datasets[0].backgroundColor = [
+        ad.ir > hiLimit ? '#ef4444' : '#06b6d4',
+        ad.is < 1.0 ? '#ef4444' : (ad.is > hiLimit ? '#f59e0b' : '#06b6d4'),
+        ad.it > hiLimit ? '#ef4444' : '#06b6d4',
+        'rgba(148,163,184,0.35)'
+      ];
+      currentChart.update();
+
+      fftChart.data.datasets[0].data = ad.fft;
+      fftChart.data.datasets[0].borderColor = cs.hex;
+      fftChart.data.datasets[0].pointBackgroundColor = cs.hex;
+      fftChart.data.datasets[0].backgroundColor = ad.color === 'emerald'
+        ? 'rgba(16,185,129,0.15)'
+        : (ad.color === 'amber' ? 'rgba(245,158,11,0.15)' : 'rgba(239,68,68,0.15)');
+      fftChart.update();
+
+      const payload = {
+        motor_id: active.code,
+        setor: active.sector,
+        status: ad.label,
+        falha_detectada: ad.jsonFault,
+        fase_afetada: ad.jsonPhase,
+        dados: {
+          corrente_r: ad.ir,
+          corrente_s: ad.is,
+          corrente_t: ad.it,
+          corrente_nominal: active.nominalCurrent,
+          tensao_rede: ad.v,
+          temperatura_c: ad.temp,
+          vibracao_rms: ad.vib
+        },
+        health_index: ad.health,
+        recomendacao: ad.jsonRec
+      };
+      document.getElementById('json-viewer').textContent = JSON.stringify(payload, null, 2);
+
+      lucide.createIcons();
+    }
+
+    function switchTab(tabName) {
+      currentTab = tabName;
+      ['dashboard', 'diagnostico', 'engenharia', 'sobre'].forEach(t => {
+        document.getElementById(`tab-${t}`).classList.toggle('hidden', t !== tabName);
+      });
+      document.getElementById('global-motor-bar').classList.toggle('hidden', tabName === 'dashboard' || tabName === 'sobre');
+
+      const titles = {
+        dashboard: 'Dashboard do Setor',
+        diagnostico: 'Diagnóstico Assistido',
+        engenharia: 'Engenharia & Espectro FFT',
+        sobre: 'Sobre o Projeto & Arquitetura'
+      };
+      document.getElementById('page-title').textContent = titles[tabName];
+
+      document.querySelectorAll('.nav-btn').forEach(btn => {
+        const isActive = btn.getAttribute('data-nav') === tabName;
+        btn.className = isActive
+          ? 'nav-btn w-full flex items-center gap-3 px-3.5 py-3 rounded-xl text-sm font-semibold transition-all bg-cyan-500/15 text-cyan-400 border border-cyan-500/30'
+          : 'nav-btn w-full flex items-center gap-3 px-3.5 py-3 rounded-xl text-sm font-semibold transition-all text-slate-400 hover:text-white hover:bg-slate-800/60 border border-transparent';
+      });
+
+      document.querySelectorAll('.nav-btn-mob').forEach(btn => {
+        const isActive = btn.getAttribute('data-nav') === tabName;
+        btn.className = isActive
+          ? 'nav-btn-mob flex flex-col items-center gap-1 px-2.5 py-1 rounded-xl text-cyan-400'
+          : 'nav-btn-mob flex flex-col items-center gap-1 px-2.5 py-1 rounded-xl text-slate-400';
+      });
+    }
+
+    let toastTimer;
+    function showToast(msg) {
+      const el = document.getElementById('toast');
+      document.getElementById('toast-msg').textContent = msg;
+      el.classList.remove('hidden');
+      clearTimeout(toastTimer);
+      toastTimer = setTimeout(() => el.classList.add('hidden'), 2600);
+    }
+
+    window.addEventListener('DOMContentLoaded', () => {
+      initCharts();
+      renderHistory();
+      renderAll();
+    });
+  </script>
+</body>
+</html>
